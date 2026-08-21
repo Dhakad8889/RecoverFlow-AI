@@ -1,0 +1,61 @@
+// Run `npx prisma migrate dev` after setting DATABASE_URL in server/.env
+// Swap provider to "mysql" or "sqlite" if you're not using Postgres — everything else stays the same.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  createdAt     DateTime       @default(now())
+  transactions  Transaction[]
+  recoveryCases RecoveryCase[]
+}
+
+model Transaction {
+  id          String   @id @default(uuid())
+  customer    Customer @relation(fields: [customerId], references: [id])
+  customerId  String
+  amount      Float
+  status      String   // succeeded | failed | abandoned
+  failureType String?  // temporary | insufficient_funds | expired_card | abandoned | overdue
+  createdAt   DateTime @default(now())
+
+  recoveryCase RecoveryCase?
+}
+
+model RecoveryCase {
+  id                String   @id @default(uuid())
+  customer          Customer @relation(fields: [customerId], references: [id])
+  customerId        String
+  transaction       Transaction @relation(fields: [transactionId], references: [id])
+  transactionId     String   @unique
+  revenueAtRisk     Float
+  status            String   @default("open") // open | recovered | not_recovered | escalated
+  diagnosis         String?  // AI-generated reasoning
+  recommendedAction String?  // retry_link | reminder | human_review | stop
+  attemptsMade      Int      @default(0)
+  amountRecovered   Float    @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+model AuditLog {
+  id             String       @id @default(uuid())
+  recoveryCase   RecoveryCase @relation(fields: [recoveryCaseId], references: [id])
+  recoveryCaseId String
+  agent          String       // detection | diagnosis | decision | policy_guard | execution | outcome_monitor
+  action         String
+  reason         String?
+  result         String?
+  createdAt      DateTime     @default(now())
+}
